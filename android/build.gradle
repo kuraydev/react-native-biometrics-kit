@@ -1,0 +1,35 @@
+def safeExtGet(name, fallback) {
+  return rootProject.ext.has(name) ? rootProject.ext.get(name) : fallback
+}
+
+apply plugin: "com.android.library"
+apply plugin: "com.facebook.react"
+
+android {
+  namespace = "com.kuraydev.biometricskit"
+  compileSdk = safeExtGet("compileSdkVersion", 35)
+
+  defaultConfig {
+    minSdk = safeExtGet("minSdkVersion", 24)
+  }
+
+  testOptions {
+    unitTests.returnDefaultValues = true
+  }
+
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+}
+
+repositories {
+  google()
+  mavenCentral()
+}
+
+dependencies {
+  implementation "com.facebook.react:react-android"
+  testImplementation "junit:junit:4.13.2"
+  implementation "androidx.biometric:biometric:${safeExtGet("androidxBiometricVersion", "1.1.0")}"
+}

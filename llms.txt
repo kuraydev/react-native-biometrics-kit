@@ -1,0 +1,17 @@
+# react-native-biometrics-kit
+
+> Face ID, Touch ID, Optic ID and Android BiometricPrompt for React Native as one small New Architecture TurboModule. Availability with a typed reason, `authenticate` that never rejects and resolves a typed result with one of eight failure reasons, optional device passcode fallback, enrollment-bound keys that notice when biometrics change, and a `useBiometrics()` hook. Requires react-native 0.79 or newer, iOS 15.1+, Android minSdk 24+. Not published to npm yet; install from Git. Run on one iPhone 12; not yet run on an Android device.
+
+## Docs
+
+- [Agent integration guide](docs/agent-integration.md): ordered steps, decision rules and a verification checklist for integrating the library into an app
+- [README](README.md): install, setup, API tables, result reasons, enrollment keys, interop with react-native-biometric-gate
+- [API types](src/types.ts): `Availability`, `AuthResult`, `AuthFailureReason`, `AuthenticateOptions`, `PromptOptions`
+- [Public exports](src/index.ts): `getAvailability`, `authenticate`, `cancel`, `createEnrollmentKey`, `isEnrollmentKeyValid`, `deleteEnrollmentKey`, `useBiometrics`, `createBiometricsKit`
+- [Hook](src/useBiometrics.ts): `useBiometrics` options and returned state
+- [Example app](example/README.md): the demo screen that calls every function
+- [Changelog](CHANGELOG.md)
+
+## Optional
+
+- [AGENTS.md](AGENTS.md): for agents working on this repository

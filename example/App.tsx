@@ -1,209 +1,361 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Pressable,
-  ScrollView,
+  Platform,
+  SafeAreaView,
   StatusBar,
   StyleSheet,
-  Switch,
   Text,
   View,
   useColorScheme,
 } from "react-native";
-import { useBiometrics } from "react-native-biometrics-kit";
-import type { AuthResult, BiometricStrength } from "react-native-biometrics-kit";
+import { getAvailability, useBiometrics } from "react-native-biometrics-kit";
+import type { AuthResult } from "react-native-biometrics-kit";
 
-const KEY_NAME = "com.kuraydev.biometricskitexample.demo";
+import { CancelButton, OptionChip, StatusChip } from "./src/components/Chips";
+import { HistorySheet, LastRow } from "./src/components/History";
+import Icon from "./src/components/Icon";
+import KeyCard from "./src/components/KeyCard";
+import Press from "./src/components/Press";
+import Ring from "./src/components/Ring";
+import {
+  KEY_NAME,
+  OP_AUTHENTICATE,
+  OP_AVAILABILITY,
+  OP_CREATE,
+  OP_DELETE,
+  OP_STATUS,
+  OP_VERIFY,
+  availabilityEntry,
+  computeHero,
+  infoEntry,
+  isAuthentication,
+  resultEntry,
+  showsFingerprint,
+  typeName,
+} from "./src/model";
+import type { Entry, KeyState } from "./src/model";
+import { dark as darkPalette, light as lightPalette } from "./src/theme";
+import { useReduceMotion } from "./src/useReduceMotion";
 
-const describeResult = (result: AuthResult) =>
-  result.success
-    ? "success"
-    : `${result.reason}${result.message ? ` (${result.message})` : ""}`;
-
-const Button = ({
-  title,
-  onPress,
-  disabled,
-  tone = "primary",
-}: {
-  title: string;
-  onPress: () => void;
-  disabled?: boolean;
-  tone?: "primary" | "secondary";
-}) => (
-  <Pressable
-    accessibilityRole="button"
-    disabled={disabled}
-    onPress={onPress}
-    style={({ pressed }) => [
-      styles.button,
-      tone === "secondary" && styles.buttonSecondary,
-      (pressed || disabled) && styles.buttonDim,
-    ]}
-  >
-    <Text style={[styles.buttonText, tone === "secondary" && styles.buttonTextSecondary]}>
-      {title}
-    </Text>
-  </Pressable>
-);
+const ANDROID = Platform.OS === "android";
+const MAX_ENTRIES = 50;
+const ANDROID_TOP = StatusBar.currentHeight ?? 24;
+const BOTTOM_INSET = ANDROID ? 24 : 34;
 
 const App = () => {
-  const dark = useColorScheme() === "dark";
+  const scheme = useColorScheme();
+  const reduceMotion = useReduceMotion();
   const biometrics = useBiometrics();
-  const [strength, setStrength] = useState<BiometricStrength>("strong");
-  const [allowDeviceCredential, setAllowDeviceCredential] = useState(false);
+  const { availability, authenticate, createEnrollmentKey, deleteEnrollmentKey } = biometrics;
+  const { isEnrollmentKeyValid, refresh, cancel } = biometrics;
+  const [override, setOverride] = useState<"light" | "dark" | null>(null);
+  const [weak, setWeak] = useState(false);
+  const [passcode, setPasscode] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [keyValid, setKeyValid] = useState<boolean | null>(null);
-  const [log, setLog] = useState<string[]>([]);
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [sheet, setSheet] = useState(false);
 
-  const push = useCallback((line: string) => {
-    setLog((previous) => [`${new Date().toLocaleTimeString()}  ${line}`, ...previous].slice(0, 20));
+  const dark = (override ?? scheme) === "dark";
+  const palette = dark ? darkPalette : lightPalette;
+  const latest = entries[0];
+
+  const push = useCallback((entry: Entry) => {
+    setEntries((previous) => [entry, ...previous].slice(0, MAX_ENTRIES));
   }, []);
 
-  const authenticate = useCallback(async () => {
-    const result = await biometrics.authenticate({
-      title: "Confirm it's you",
-      subtitle: "Authenticate to continue",
-      cancelLabel: "Cancel",
-      fallbackLabel: allowDeviceCredential ? undefined : "Use another method",
-      strength,
-      allowDeviceCredential,
-    });
-    push(`authenticate(${strength}${allowDeviceCredential ? " + credential" : ""}) → ${describeResult(result)}`);
-  }, [allowDeviceCredential, biometrics, push, strength]);
-
-  const createKey = useCallback(async () => {
-    const result = await biometrics.createEnrollmentKey(KEY_NAME, {
-      title: "Create enrollment key",
-      subtitle: "Scan to bind a key to the current biometrics",
-      cancelLabel: "Cancel",
-    });
-    push(`createEnrollmentKey → ${describeResult(result)}`);
-    setKeyValid(await biometrics.isEnrollmentKeyValid(KEY_NAME));
-  }, [biometrics, push]);
-
   const checkKey = useCallback(async () => {
-    const valid = await biometrics.isEnrollmentKeyValid(KEY_NAME);
+    const valid = await isEnrollmentKeyValid(KEY_NAME);
     setKeyValid(valid);
-    push(`isEnrollmentKeyValid → ${valid}`);
-  }, [biometrics, push]);
+    return valid;
+  }, [isEnrollmentKeyValid]);
 
-  const deleteKey = useCallback(async () => {
-    await biometrics.deleteEnrollmentKey(KEY_NAME);
-    setKeyValid(false);
-    push("deleteEnrollmentKey → done");
-  }, [biometrics, push]);
+  const hasAvailability = availability !== null;
+  useEffect(() => {
+    if (hasAvailability) checkKey();
+  }, [hasAvailability, checkKey]);
 
-  const colors = useMemo(
-    () => ({
-      background: dark ? "#0f1115" : "#f5f6f8",
-      card: dark ? "#1a1d24" : "#ffffff",
-      text: dark ? "#f2f3f5" : "#14161a",
-      muted: dark ? "#9aa1ad" : "#5b6270",
-    }),
-    [dark],
+  const run = useCallback(async (op: string, work: () => Promise<void>) => {
+    setBusy(op);
+    try {
+      await work();
+    } finally {
+      setBusy(null);
+    }
+  }, []);
+
+  const timed = useCallback(
+    async (op: string, call: () => Promise<AuthResult>) => {
+      const started = Date.now();
+      const result = await call();
+      push(resultEntry(op, result, (Date.now() - started) / 1000));
+    },
+    [push],
   );
 
-  const availability = biometrics.availability;
+  const onAuthenticate = useCallback(
+    () =>
+      run(OP_AUTHENTICATE, () =>
+        timed(OP_AUTHENTICATE, () =>
+          authenticate({
+            title: "Confirm it's you",
+            subtitle: "Biometrics demo",
+            cancelLabel: "Cancel",
+            fallbackLabel: passcode ? undefined : "Not now",
+            strength: weak ? "weak" : "strong",
+            allowDeviceCredential: passcode,
+          }),
+        ),
+      ),
+    [authenticate, passcode, run, timed, weak],
+  );
 
-  return (
-    <View style={[styles.root, { backgroundColor: colors.background }]}>
-      <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[styles.title, { color: colors.text }]}>react-native-biometrics-kit</Text>
+  const onCreate = useCallback(
+    () =>
+      run(OP_CREATE, async () => {
+        await timed(OP_CREATE, () =>
+          createEnrollmentKey(KEY_NAME, {
+            title: "Create enrollment key",
+            subtitle: "Scan to bind a key to the current biometrics",
+            cancelLabel: "Cancel",
+            fallbackLabel: "Not now",
+          }),
+        );
+        await checkKey();
+      }),
+    [checkKey, createEnrollmentKey, run, timed],
+  );
 
-        <View style={[styles.card, { backgroundColor: colors.card }]}>
-          <Text style={[styles.label, { color: colors.muted }]}>Availability</Text>
-          <Text testID="availability" style={[styles.value, { color: colors.text }]}>
-            {biometrics.loading || !availability
-              ? "checking…"
-              : availability.available
-                ? `available · ${availability.biometryType}`
-                : `unavailable · ${availability.biometryType} · ${availability.reason ?? "unknown"}`}
-          </Text>
-          <Text style={[styles.value, { color: colors.muted }]}>
-            {biometrics.pending ? `busy · ${biometrics.pending}…` : "idle"}
-          </Text>
-          <Button title="Refresh" tone="secondary" onPress={biometrics.refresh} disabled={biometrics.busy} />
+  const onStatus = useCallback(
+    () =>
+      run(OP_STATUS, async () => {
+        const valid = await checkKey();
+        push(
+          infoEntry(OP_STATUS, valid ? "Valid" : "Missing or invalidated", valid ? "ok" : "warn"),
+        );
+      }),
+    [checkKey, push, run],
+  );
+
+  const onVerify = useCallback(
+    () =>
+      run(OP_VERIFY, async () => {
+        const valid = await checkKey();
+        if (!valid) {
+          push(infoEntry(OP_STATUS, "Key missing or invalidated, create it first", "warn"));
+          return;
+        }
+        await timed(OP_VERIFY, () =>
+          authenticate({
+            title: "Confirm it's you",
+            subtitle: "Key is valid, scan to continue",
+            cancelLabel: "Cancel",
+            fallbackLabel: "Not now",
+            strength: "strong",
+            allowDeviceCredential: false,
+          }),
+        );
+        await checkKey();
+      }),
+    [authenticate, checkKey, push, run, timed],
+  );
+
+  const onDelete = useCallback(
+    () =>
+      run(OP_DELETE, async () => {
+        await deleteEnrollmentKey(KEY_NAME);
+        setKeyValid(false);
+        push(infoEntry(OP_DELETE, "Deleted", "neutral"));
+      }),
+    [deleteEnrollmentKey, push, run],
+  );
+
+  const onAvailability = useCallback(
+    () =>
+      run(OP_AVAILABILITY, async () => {
+        push(availabilityEntry(await getAvailability()));
+        await refresh();
+      }),
+    [push, refresh, run],
+  );
+
+  const hero = useMemo(
+    () => computeHero({ availability, busy, latest, weak, passcode, android: ANDROID }),
+    [availability, busy, latest, weak, passcode],
+  );
+
+  const type = availability?.biometryType;
+  const bioGlyph = showsFingerprint(type, ANDROID) ? "fingerprint" : "faceid";
+  const locked = busy !== null;
+  const popKey = latest && isAuthentication(latest) && !busy ? latest.id : 0;
+
+  let keyState: KeyState = "unchecked";
+  if (availability && !availability.available) keyState = "unavailable";
+  else if (keyValid !== null) keyState = keyValid ? "valid" : "invalid";
+
+  const content = (
+    <View style={styles.wrap}>
+      <View style={styles.top}>
+        <Text accessibilityRole="header" style={[styles.heading, { color: palette.text }]}>
+          Biometrics demo
+        </Text>
+        <Press
+          label={dark ? "Switch to light theme" : "Switch to dark theme"}
+          reduceMotion={reduceMotion}
+          scale={0.94}
+          onPress={() => setOverride(dark ? "light" : "dark")}
+          style={[styles.theme, { backgroundColor: palette.surface2 }]}
+        >
+          <Icon name={dark ? "sun" : "moon"} size={18} color={palette.text} />
+        </Press>
+        <Press
+          label={`History, ${entries.length} results`}
+          reduceMotion={reduceMotion}
+          scale={0.96}
+          onPress={() => setSheet(true)}
+          style={[styles.hist, { backgroundColor: palette.surface2 }]}
+        >
+          <Icon name="list" size={16} color={palette.text} />
+          <Text style={[styles.histText, { color: palette.text }]}>History</Text>
+          <View style={[styles.count, { backgroundColor: palette.text }]}>
+            <Text style={[styles.countText, { color: palette.bg }]}>{entries.length}</Text>
+          </View>
+        </Press>
+      </View>
+
+      <View style={styles.hero}>
+        <View testID="availability" style={{ opacity: hero.busy ? 0.5 : 1 }}>
+          <StatusChip
+            palette={palette}
+            reduceMotion={reduceMotion}
+            available={availability ? availability.available : null}
+            name={typeName(type)}
+            reason={availability?.reason}
+            disabled={locked}
+            onPress={onAvailability}
+          />
         </View>
-
-        <View style={[styles.card, { backgroundColor: colors.card }]}>
-          <Text style={[styles.label, { color: colors.muted }]}>Authenticate</Text>
-          <View style={styles.toggle}>
-            <Text style={[styles.value, { color: colors.text }]}>Weak biometrics (Android)</Text>
-            <Switch
-              value={strength === "weak"}
-              onValueChange={(weak) => setStrength(weak ? "weak" : "strong")}
-            />
-          </View>
-          <View style={styles.toggle}>
-            <Text style={[styles.value, { color: colors.text }]}>Allow passcode / PIN</Text>
-            <Switch value={allowDeviceCredential} onValueChange={setAllowDeviceCredential} />
-          </View>
-          <View style={styles.row}>
-            <Button title="Authenticate" onPress={authenticate} disabled={biometrics.busy} />
-            <Button title="Cancel prompt" tone="secondary" onPress={biometrics.cancel} />
-          </View>
-        </View>
-
-        <View style={[styles.card, { backgroundColor: colors.card }]}>
-          <Text style={[styles.label, { color: colors.muted }]}>Enrollment key</Text>
-          <Text testID="key" style={[styles.value, { color: colors.text }]}>
-            {keyValid === null ? "not checked" : keyValid ? "valid" : "missing or invalidated"}
-          </Text>
-          <View style={styles.row}>
-            <Button title="Create" onPress={createKey} disabled={biometrics.busy || !availability?.available} />
-            <Button title="Check" tone="secondary" onPress={checkKey} disabled={biometrics.busy} />
-            <Button title="Delete" tone="secondary" onPress={deleteKey} disabled={biometrics.busy} />
-          </View>
-        </View>
-
-        <View style={[styles.card, { backgroundColor: colors.card }]}>
-          <Text style={[styles.label, { color: colors.muted }]}>Results</Text>
-          {log.length === 0 ? (
-            <Text style={[styles.log, { color: colors.muted }]}>Nothing yet.</Text>
+        <Ring
+          hero={hero}
+          palette={palette}
+          reduceMotion={reduceMotion}
+          popKey={popKey}
+          onPress={onAuthenticate}
+          disabled={locked}
+        />
+        <Text style={[styles.title, { color: palette.text }]}>{hero.title}</Text>
+        <Text style={[styles.sub, { color: palette.text2 }]}>{hero.subtitle}</Text>
+        <View style={styles.ctl}>
+          {hero.busy ? (
+            <CancelButton palette={palette} reduceMotion={reduceMotion} onPress={cancel} />
           ) : (
-            log.map((line, index) => (
-              <Text key={`${index}-${line}`} style={[styles.log, { color: colors.text }]}>
-                {line}
-              </Text>
-            ))
+            <View style={styles.opts}>
+              <OptionChip
+                palette={palette}
+                reduceMotion={reduceMotion}
+                label="Weak"
+                tag="ANDROID"
+                on={weak}
+                disabled={locked}
+                onPress={() => setWeak((value) => !value)}
+              />
+              <OptionChip
+                palette={palette}
+                reduceMotion={reduceMotion}
+                label="Passcode / PIN"
+                on={passcode}
+                disabled={locked}
+                onPress={() => setPasscode((value) => !value)}
+              />
+            </View>
           )}
         </View>
+      </View>
 
-        <View style={[styles.card, { backgroundColor: colors.card }]}>
-          <Text style={[styles.label, { color: colors.muted }]}>Try the failure paths</Text>
-          <Text style={[styles.log, { color: colors.muted }]}>
-            Fallback: tap "Use another method" in the system prompt.{"\n"}
-            Cancel: dismiss the prompt.{"\n"}
-            Invalidation: create the key, then change enrollment (iOS Simulator: Features → Face ID
-            → Enrolled off and on; Android emulator: add a fingerprint in Settings) and check the key
-            again.
-          </Text>
-        </View>
-      </ScrollView>
+      <KeyCard
+        palette={palette}
+        reduceMotion={reduceMotion}
+        keyState={keyState}
+        bioGlyph={bioGlyph}
+        disabled={locked}
+        onCreate={onCreate}
+        onStatus={onStatus}
+        onVerify={onVerify}
+        onDelete={onDelete}
+      />
+      <LastRow
+        palette={palette}
+        reduceMotion={reduceMotion}
+        latest={latest}
+        onPress={() => setSheet(true)}
+      />
+    </View>
+  );
+
+  return (
+    <View style={[styles.root, { backgroundColor: palette.bg }]}>
+      <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
+      {Platform.OS === "ios" ? (
+        <SafeAreaView style={styles.root}>{content}</SafeAreaView>
+      ) : (
+        <View style={styles.android}>{content}</View>
+      )}
+      <HistorySheet
+        palette={palette}
+        reduceMotion={reduceMotion}
+        visible={sheet}
+        entries={entries}
+        bottomInset={BOTTOM_INSET}
+        onClose={() => setSheet(false)}
+        onClear={() => setEntries([])}
+      />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  content: { padding: 20, paddingTop: 72, gap: 16 },
-  title: { fontSize: 22, fontWeight: "700" },
-  card: { borderRadius: 16, padding: 16, gap: 10 },
-  label: { fontSize: 12, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.6 },
-  value: { fontSize: 16, fontWeight: "500" },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  toggle: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  button: {
-    backgroundColor: "#3b5bfd",
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+  android: { flex: 1, paddingTop: ANDROID_TOP, paddingBottom: BOTTOM_INSET },
+  wrap: { flex: 1, paddingHorizontal: 16, paddingTop: 2, paddingBottom: 8 },
+  top: { flexDirection: "row", alignItems: "center", height: 44, gap: 8, paddingHorizontal: 2 },
+  heading: { flex: 1, fontSize: 17, fontWeight: "600" },
+  theme: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  buttonSecondary: { backgroundColor: "transparent", borderWidth: 1, borderColor: "#3b5bfd" },
-  buttonDim: { opacity: 0.5 },
-  buttonText: { color: "#ffffff", fontWeight: "600" },
-  buttonTextSecondary: { color: "#3b5bfd" },
-  log: { fontSize: 13, lineHeight: 19, fontFamily: "Menlo" },
+  hist: {
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 17,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  histText: { fontSize: 14, fontWeight: "600" },
+  count: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  countText: { fontSize: 12, fontWeight: "600" },
+  hero: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14 },
+  title: { fontSize: 22, fontWeight: "700", letterSpacing: -0.3, textAlign: "center" },
+  sub: {
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: "center",
+    maxWidth: 300,
+    marginTop: -8,
+    minHeight: 40,
+  },
+  ctl: { height: 44, alignItems: "center", justifyContent: "center" },
+  opts: { flexDirection: "row", gap: 8, justifyContent: "center" },
 });
 
 export default App;

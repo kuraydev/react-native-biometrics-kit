@@ -2,6 +2,15 @@
 
 <p align="center">Face ID, Touch ID, Optic ID and Android <code>BiometricPrompt</code> for React Native, as one small TurboModule.<br>One typed result per prompt, enrollment-bound keys, a hook, no extra native dependencies.</p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.webp">
+    <img src="docs/media/hero-light.webp" alt="A phone running the example app: a tap on the ring, a Face ID prompt scans and resolves to a check, the ring turns green and the result lands in the history" width="360">
+  </picture>
+</p>
+
+<p align="center"><sub>An illustration of the flow in the example app. The Face ID prompt is drawn for this animation; on a device the system shows its own.</sub></p>
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)](./LICENSE)
 [![Platform](https://img.shields.io/badge/platform-iOS%20%7C%20Android-blue.svg?style=for-the-badge)](#-install)
 [![React Native](https://img.shields.io/badge/React%20Native-0.79%2B-61dafb.svg?style=for-the-badge&logo=react&logoColor=black)](https://reactnative.dev/)

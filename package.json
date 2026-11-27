@@ -31,6 +31,7 @@
     "react-native-biometrics-kit.podspec",
     "CHANGELOG.md",
     "docs",
+    "!docs/media",
     "llms.txt",
     "AGENTS.md",
     "!src/__tests__",

@@ -1,20 +1,22 @@
-<h1 align="center">🔐 react-native-biometrics-kit</h1>
+<p align="center">
+  <img src="docs/media/banner.png" alt="react-native-biometrics-kit for React Native: Face ID, Touch ID and Android fingerprint in one call that never throws" width="100%">
+</p>
+
+<p align="center">
+  <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge"></a>
+  <a href="#-install"><img alt="Platform: iOS and Android" src="https://img.shields.io/badge/platform-iOS%20%7C%20Android-blue.svg?style=for-the-badge"></a>
+  <a href="https://reactnative.dev/"><img alt="React Native 0.79+" src="https://img.shields.io/badge/React%20Native-0.79%2B-61dafb.svg?style=for-the-badge&logo=react&logoColor=black"></a>
+  <a href="https://www.typescriptlang.org/"><img alt="TypeScript strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6.svg?style=for-the-badge&logo=typescript"></a>
+</p>
 
 <p align="center">Face ID, Touch ID, Optic ID and Android <code>BiometricPrompt</code> for React Native, as one small TurboModule.<br>One typed result per prompt, enrollment-bound keys, a hook, no extra native dependencies.</p>
 
+---
+
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.webp">
-    <img src="docs/media/hero-light.webp" alt="A phone running the example app: a tap on the ring, a Face ID prompt scans and resolves to a check, the ring turns green and the result lands in the history" width="360">
-  </picture>
+  <img src="docs/media/demo.gif" alt="Four chapters: one call shows the system prompt and returns a typed result; every failure is a typed reason; an enrollment-bound key stops being valid when a new face is added; install and integrate with an AI agent" width="100%">
+  <br><sub><b>See how it works:</b> one call, a typed result, a typed reason for every failure, and enrollment-bound keys. The TypeScript is the real API; the phone, the Face ID prompt and the Settings card are a sketch.</sub>
 </p>
-
-<p align="center"><sub>An illustration of the flow in the example app. The Face ID prompt is drawn for this animation; on a device the system shows its own.</sub></p>
-
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=for-the-badge)](./LICENSE)
-[![Platform](https://img.shields.io/badge/platform-iOS%20%7C%20Android-blue.svg?style=for-the-badge)](#-install)
-[![React Native](https://img.shields.io/badge/React%20Native-0.79%2B-61dafb.svg?style=for-the-badge&logo=react&logoColor=black)](https://reactnative.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
 
 ## 🌟 Highlights
 

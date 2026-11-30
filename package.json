@@ -70,7 +70,7 @@
   ],
   "scripts": {
     "build": "bob build",
-    "prepare": "husky",
+    "prepare": "bob build && husky",
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "test:watch": "jest --watch",

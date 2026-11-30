@@ -71,6 +71,7 @@ describe("normalizeResult", () => {
   it.each([
     "cancelled",
     "fallback",
+    "failed",
     "lockout",
     "unavailable",
     "unsupported",

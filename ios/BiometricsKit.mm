@@ -61,6 +61,8 @@ static NSDictionary *BKFailureFromError(NSError *error)
       return BKFailure(@"cancelled", message);
     case LAErrorUserFallback:
       return BKFailure(@"fallback", message);
+    case LAErrorAuthenticationFailed:
+      return BKFailure(@"failed", message);
     case LAErrorBiometryLockout:
       return BKFailure(@"lockout", message);
     case LAErrorBiometryNotAvailable:
@@ -276,7 +278,7 @@ RCT_EXPORT_MODULE()
   }
 }
 
-- (void)cancel
+- (void)cancelActivePrompt
 {
   LAContext *context = nil;
   @synchronized(self) {
@@ -284,6 +286,16 @@ RCT_EXPORT_MODULE()
     context = _activeContext;
   }
   [context invalidate];
+}
+
+- (void)cancel
+{
+  [self cancelActivePrompt];
+}
+
+- (void)invalidate
+{
+  [self cancelActivePrompt];
 }
 
 - (NSDictionary *)commitKey:(NSString *)name state:(NSData *)state generation:(NSUInteger)generation

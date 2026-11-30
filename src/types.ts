@@ -21,6 +21,7 @@ export type BiometricStrength = "strong" | "weak";
 export type AuthFailureReason =
   | "cancelled"
   | "fallback"
+  | "failed"
   | "lockout"
   | "unavailable"
   | "unsupported"

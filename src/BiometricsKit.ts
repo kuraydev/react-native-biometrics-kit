@@ -37,6 +37,7 @@ const AVAILABILITY_REASONS: readonly AvailabilityReason[] = [
 const FAILURE_REASONS: readonly AuthFailureReason[] = [
   "cancelled",
   "fallback",
+  "failed",
   "lockout",
   "unavailable",
   "unsupported",

@@ -54,6 +54,7 @@ const TYPE_NAMES: Record<BiometryType, string> = {
 const FAILURE_TEXT: Record<AuthFailureReason, string> = {
   cancelled: "Prompt cancelled",
   fallback: "User chose fallback",
+  failed: "Not recognised",
   lockout: "Biometrics locked out",
   unavailable: "Biometrics unavailable",
   unsupported: "Not supported here",
@@ -65,6 +66,7 @@ const FAILURE_TEXT: Record<AuthFailureReason, string> = {
 const FAILURE_TONE: Record<AuthFailureReason, Tone> = {
   cancelled: "neutral",
   fallback: "neutral",
+  failed: "warn",
   busy: "warn",
   timeout: "warn",
   lockout: "bad",

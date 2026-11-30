@@ -10,6 +10,8 @@ final class AuthRules {
 
   static final int UNSUPPORTED = -1;
   static final String DEFAULT_NEGATIVE_LABEL = "Cancel";
+  static final String PREF_ENABLED = "enabled";
+  static final String PREF_ALIAS = "keyAlias";
 
   private static final Pattern KEY_NAME = Pattern.compile("^[A-Za-z0-9._-]{1,128}$");
 
@@ -17,6 +19,10 @@ final class AuthRules {
 
   static boolean isValidKeyName(@Nullable String name) {
     return name != null && KEY_NAME.matcher(name).matches();
+  }
+
+  static String keyAlias(String name, String id) {
+    return name + ".key." + id;
   }
 
   static int authenticators(int sdk, boolean weak, boolean allowDeviceCredential) {

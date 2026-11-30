@@ -37,9 +37,8 @@ public class BiometricsKitModule extends NativeBiometricsKitSpec implements Life
 
   public static final String NAME = NativeBiometricsKitSpec.NAME;
 
-  private static final String PREF_ENABLED = "enabled";
-  private static final String PREF_ALIAS = "keyAlias";
-  private static final String ALIAS_INFIX = ".key.";
+  private static final String PREF_ENABLED = AuthRules.PREF_ENABLED;
+  private static final String PREF_ALIAS = AuthRules.PREF_ALIAS;
   private static final String KEYSTORE = "AndroidKeyStore";
   private static final String TRANSFORMATION =
       KeyProperties.KEY_ALGORITHM_AES + "/" + KeyProperties.BLOCK_MODE_GCM + "/" + KeyProperties.ENCRYPTION_PADDING_NONE;
@@ -346,7 +345,7 @@ public class BiometricsKitModule extends NativeBiometricsKitSpec implements Life
         finish(current, failure(reason, "Strong biometrics are not available (" + status + ")"));
         return;
       }
-      String alias = name + ALIAS_INFIX + UUID.randomUUID();
+      String alias = AuthRules.keyAlias(name, UUID.randomUUID().toString());
       current.newAlias = alias;
       Cipher cipher = encryptCipher(generateKey(alias));
       showPrompt(current, cipher, new Labels(title, subtitle, cancelLabel, fallbackLabel), KEY_AUTHENTICATORS, false);

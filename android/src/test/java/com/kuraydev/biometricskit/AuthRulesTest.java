@@ -17,6 +17,15 @@ public class AuthRulesTest {
   private static final int CREDENTIAL = BiometricManager.Authenticators.DEVICE_CREDENTIAL;
 
   @Test
+  public void keyStorageMatchesBiometricGateLayout() {
+    String gate = "com.kuraydev.biometricgate";
+    assertTrue(AuthRules.isValidKeyName(gate));
+    assertEquals("com.kuraydev.biometricgate.key.abc", AuthRules.keyAlias(gate, "abc"));
+    assertEquals("enabled", AuthRules.PREF_ENABLED);
+    assertEquals("keyAlias", AuthRules.PREF_ALIAS);
+  }
+
+  @Test
   public void biometricOnlyIsAllowedOnEveryLevel() {
     for (int sdk = 24; sdk <= 36; sdk++) {
       assertEquals(STRONG, AuthRules.authenticators(sdk, false, false));

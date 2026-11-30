@@ -35,5 +35,5 @@ React Native TurboModule (New Architecture) for biometrics. TypeScript core, Obj
 - Conventional commits.
 - Every call in the public API resolves; nothing rejects. Keep it that way and keep the failure reasons in sync across `src/types.ts`, `src/BiometricsKit.ts`, the native code and the docs.
 - Keep `README.md`, `docs/agent-integration.md`, `llms.txt` and `CHANGELOG.md` accurate to `src/` and the native code. Do not claim features, platforms or devices that have not been run.
-- The package is not on npm yet: no npm version or download badges.
+- The package is published on npm as react-native-biometrics-kit.
 - The example adds no native dependencies.

@@ -50,7 +50,7 @@ and finish with the verification checklist. Report what you ran and what you cou
 not verify.
 ```
 
-If the package is not installed yet, point the agent at the guide by URL instead (the repository is private for now, so the URL works once it is public):
+If the package is not installed yet, point the agent at the guide by URL instead:
 
 ```text
 https://raw.githubusercontent.com/kuraydev/react-native-biometrics-kit/main/docs/agent-integration.md

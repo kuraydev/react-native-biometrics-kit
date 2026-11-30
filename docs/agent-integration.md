@@ -20,13 +20,13 @@ Check each one. If one fails, stop and tell the developer which one and what to 
 
 Run them in this order.
 
-1. Install the package. It is not on npm yet while publishing is pending, so use the Git source unless the developer says otherwise:
+1. Install the package:
 
    ```sh
-   npm install github:kuraydev/react-native-biometrics-kit
+   npm install react-native-biometrics-kit
    ```
 
-   Use the equivalent command of the project's package manager. If the package is already in `node_modules` or published to a registry the developer uses, skip this step.
+   Use the equivalent command of the project's package manager. If the developer asks for the Git source instead, use `npm install github:kuraydev/react-native-biometrics-kit`; its `prepare` script builds `lib/` and the type declarations on install. If the package is already in `node_modules`, skip this step.
 2. iOS: add `NSFaceIDUsageDescription` to the app target's `Info.plist` if it is missing. iOS terminates the app the first time Face ID is evaluated without it.
 
    ```xml
@@ -74,12 +74,12 @@ Exports of the package: `getAvailability`, `authenticate`, `cancel`, `createEnro
 ## 4. Decision rules
 
 1. **Nothing rejects.** Every call resolves. Do not wrap calls in `try/catch` for flow control and do not add `.catch` to handle failures. Branch on the result.
-2. **Branch on `result.reason`**, never on `result.message`. `message` is a platform diagnostic; do not show it to users. The reasons are `cancelled`, `fallback`, `lockout`, `unavailable`, `unsupported`, `timeout`, `busy`, `error`.
+2. **Branch on `result.reason`**, never on `result.message`. `message` is a platform diagnostic; do not show it to users. The reasons are `cancelled`, `fallback`, `failed`, `lockout`, `unavailable`, `unsupported`, `timeout`, `busy`, `error`.
 3. **Always keep an app-owned fallback path.** Biometrics can be unavailable, locked out, cancelled or unsupported at any time. Every `authenticate` call site needs a way forward that does not need biometrics (a password, a PIN, a parental gate, whatever the app already has). `fallback` means the user tapped `fallbackLabel`: show that path.
 4. **Defaults are strong biometrics with no device credential.** Pass `allowDeviceCredential: true` only when the developer wants the passcode / PIN offered. Pass `strength: "weak"` only when the developer accepts Class 2 biometrics (Android only; iOS ignores it).
 5. **`unsupported`** appears on Android 9 and 10 when `strength` is `"strong"` and `allowDeviceCredential` is `true`: the OS cannot show that combination. Treat it as a configuration problem: either drop `allowDeviceCredential`, or use `strength: "weak"` with it, or go to the app's fallback.
 6. **One prompt at a time.** A second call while a prompt is open resolves `busy`. Disable the trigger while a call is in flight (`busy` from the hook) instead of retrying on `busy`.
-7. **`lockout`** is temporary or permanent: do not retry in a loop. Send the user to the app's fallback.
+7. **`lockout`** is temporary or permanent: do not retry in a loop. Send the user to the app's fallback. **`failed`** (iOS only) means the biometric did not match and the prompt gave up; it is a normal user outcome, not an error to report. Let the user try again or use the fallback.
 8. **Availability** is `{ available, biometryType, reason? }`. `reason` is set only when `available` is `false`: `notEnrolled`, `noHardware`, `lockout`, `weakOnly`, `unknown`. `weakOnly` (Android) means only weak biometrics exist; `authenticate({ strength: "weak" })` can still use them.
 9. **Timeouts.** A prompt resolves `timeout` after `timeoutMs` (default 60000) and is dismissed. Do not add your own timer.
 10. **Enrollment keys** let a "quick unlock" switch turn itself off when someone adds or removes a face or fingerprint.
@@ -113,6 +113,6 @@ Run each item and report its outcome. Do not claim an item passed unless you ran
 4. iOS builds: `pod install` succeeded and the app target builds for the simulator.
 5. Android builds: `./gradlew assembleDebug` in `android/` succeeds (JDK 17 for current React Native).
 6. Every `authenticate` call site has a non-biometric path for `fallback`, `lockout`, `unavailable` and `unsupported`.
-7. State plainly what cannot be verified without a device: that a real prompt appears, that Face ID, Touch ID or fingerprint match, and that enrollment changes invalidate a key. On the iOS Simulator the developer can use Features → Face ID → Enrolled and Matching Face; on an Android emulator, add a fingerprint and run `adb -e emu finger touch 1` during a prompt. This library has been run on one iPhone 12 by its author and not on an Android device.
+7. State plainly what cannot be verified without a device: that a real prompt appears, that Face ID, Touch ID or fingerprint match, and that enrollment changes invalidate a key. On the iOS Simulator the developer can use Features → Face ID → Enrolled and Matching Face; on an Android emulator, add a fingerprint and run `adb -e emu finger touch 1` during a prompt. This library has been run on one iPhone 12 by its author and on an iOS Simulator, and not on Android.
 
 End your report with: what you changed (files), what you ran and its result, and what is left for the developer to check on a device.

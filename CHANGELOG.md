@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
 
 - Example app: Verify with an invalid enrollment key now reports as "Verify with key" ("Key not valid, create it again") instead of "Key status", and still does not show the prompt.
 

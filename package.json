@@ -1,6 +1,6 @@
 {
   "name": "react-native-biometrics-kit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Face ID, Touch ID and Android BiometricPrompt as a small New Architecture TurboModule: availability, typed authentication that never rejects, optional device passcode fallback, and enrollment-bound keys that detect biometric changes.",
   "main": "lib/commonjs/index.js",
   "module": "lib/module/index.js",

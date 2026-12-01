@@ -142,7 +142,7 @@ const App = () => {
       run(OP_VERIFY, async () => {
         const valid = await checkKey();
         if (!valid) {
-          push(infoEntry(OP_STATUS, "Key missing or invalidated, create it first", "warn"));
+          push(infoEntry(OP_VERIFY, "Key not valid, create it again", "warn"));
           return;
         }
         await timed(OP_VERIFY, () =>

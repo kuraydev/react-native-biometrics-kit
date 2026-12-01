@@ -175,7 +175,7 @@ export const availabilityEntry = (availability: Availability): Entry =>
   );
 
 export const isAuthentication = (entry: Entry): boolean =>
-  entry.op === OP_AUTHENTICATE || entry.op === OP_VERIFY;
+  entry.success !== null && (entry.op === OP_AUTHENTICATE || entry.op === OP_VERIFY);
 
 export const entryGlyph = (entry: Entry): IconName => {
   if (entry.success === true) return "check";

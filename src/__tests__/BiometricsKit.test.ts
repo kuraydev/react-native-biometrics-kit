@@ -15,6 +15,8 @@ const makeNative = (overrides: Partial<Spec> = {}): jest.Mocked<Spec> =>
   ({
     getAvailability: jest.fn(async () => ({ available: true, biometryType: "faceID" })),
     authenticate: jest.fn(async () => ({ success: true })),
+    isDeviceCredentialAvailable: jest.fn(async () => true),
+    authenticateWithDeviceCredential: jest.fn(async () => ({ success: true })),
     cancel: jest.fn(),
     createEnrollmentKey: jest.fn(async () => ({ success: true })),
     isEnrollmentKeyValid: jest.fn(async () => true),
@@ -163,6 +165,11 @@ describe("createBiometricsKit without a native module", () => {
       success: false,
       reason: "unavailable",
     });
+    await expect(kit.authenticateWithDeviceCredential(prompt)).resolves.toMatchObject({
+      success: false,
+      reason: "unavailable",
+    });
+    await expect(kit.isDeviceCredentialAvailable()).resolves.toBe(false);
     await expect(kit.isEnrollmentKeyValid(KEY)).resolves.toBe(false);
     await expect(kit.deleteEnrollmentKey(KEY)).resolves.toBeUndefined();
     expect(() => kit.cancel()).not.toThrow();
@@ -388,5 +395,116 @@ describe("createBiometricsKit", () => {
     await expect(availability).resolves.toMatchObject({ available: false, reason: "unknown" });
     await expect(valid).resolves.toBe(false);
     await expect(deleted).resolves.toBeUndefined();
+  });
+
+  it("asks native for the device credential with the prompt labels only", async () => {
+    const native = makeNative();
+    const kit = createBiometricsKit(native);
+    const options = {
+      ...prompt,
+      subtitle: "Sub",
+      cancelLabel: "Close",
+      fallbackLabel: "Other",
+      strength: "medium",
+      allowDeviceCredential: "yes",
+    };
+    await expect(kit.authenticateWithDeviceCredential(options)).resolves.toEqual({ success: true });
+    expect(native.authenticateWithDeviceCredential).toHaveBeenCalledWith(
+      "Confirm it's you",
+      "Sub",
+      "Close",
+    );
+    await kit.authenticateWithDeviceCredential(prompt);
+    expect(native.authenticateWithDeviceCredential).toHaveBeenLastCalledWith(
+      "Confirm it's you",
+      "",
+      "",
+    );
+    expect(native.authenticate).not.toHaveBeenCalled();
+  });
+
+  it("does not call native for an invalid device credential prompt", async () => {
+    const native = makeNative();
+    const kit = createBiometricsKit(native);
+    for (const options of [{ title: "" }, null as unknown as { title: string }]) {
+      await expect(kit.authenticateWithDeviceCredential(options)).resolves.toMatchObject({
+        success: false,
+        reason: "error",
+      });
+    }
+    expect(native.authenticateWithDeviceCredential).not.toHaveBeenCalled();
+  });
+
+  it("returns device credential failures from native", async () => {
+    const native = makeNative({
+      authenticateWithDeviceCredential: jest
+        .fn()
+        .mockResolvedValueOnce({ success: false, reason: "unavailable" })
+        .mockRejectedValueOnce(new Error("native exploded")),
+    });
+    const kit = createBiometricsKit(native);
+    await expect(kit.authenticateWithDeviceCredential(prompt)).resolves.toEqual({
+      success: false,
+      reason: "unavailable",
+    });
+    await expect(kit.authenticateWithDeviceCredential(prompt)).resolves.toEqual({
+      success: false,
+      reason: "error",
+      message: "native exploded",
+    });
+  });
+
+  it("shares the busy guard and the timeout with authenticate", async () => {
+    jest.useFakeTimers();
+    const native = makeNative({
+      authenticateWithDeviceCredential: jest.fn(() => new Promise<never>(() => undefined)),
+    });
+    const kit = createBiometricsKit(native);
+    const first = kit.authenticateWithDeviceCredential({ ...prompt, timeoutMs: 1000 });
+    await expect(kit.authenticate(prompt)).resolves.toMatchObject({ reason: "busy" });
+    await expect(kit.authenticateWithDeviceCredential(prompt)).resolves.toMatchObject({
+      reason: "busy",
+    });
+    await jest.advanceTimersByTimeAsync(1000);
+    await expect(first).resolves.toMatchObject({ success: false, reason: "timeout" });
+    expect(native.cancel).toHaveBeenCalledTimes(1);
+    await expect(kit.authenticate(prompt)).resolves.toEqual({ success: true });
+  });
+
+  it("can ask for the device credential right after a cancelled biometric prompt", async () => {
+    const native = makeNative({
+      authenticate: jest.fn(async () => ({ success: false, reason: "cancelled" })),
+    });
+    const kit = createBiometricsKit(native);
+    await expect(kit.authenticate(prompt)).resolves.toMatchObject({ reason: "cancelled" });
+    await expect(kit.authenticateWithDeviceCredential(prompt)).resolves.toEqual({ success: true });
+  });
+
+  it("reports device credential availability and treats failures as false", async () => {
+    const native = makeNative({
+      isDeviceCredentialAvailable: jest
+        .fn()
+        .mockResolvedValueOnce(true)
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce("true")
+        .mockRejectedValueOnce(new Error("x")),
+    });
+    const kit = createBiometricsKit(native);
+    await expect(kit.isDeviceCredentialAvailable()).resolves.toBe(true);
+    await expect(kit.isDeviceCredentialAvailable()).resolves.toBe(false);
+    await expect(kit.isDeviceCredentialAvailable()).resolves.toBe(false);
+    await expect(kit.isDeviceCredentialAvailable()).resolves.toBe(false);
+  });
+
+  it("times out a hung device credential query", async () => {
+    jest.useFakeTimers();
+    const native = makeNative({
+      isDeviceCredentialAvailable: jest.fn(() => new Promise<never>(() => undefined)),
+    });
+    const available = createBiometricsKit(native, {
+      queryTimeoutMs: 100,
+    }).isDeviceCredentialAvailable();
+    await jest.advanceTimersByTimeAsync(100);
+    await expect(available).resolves.toBe(false);
   });
 });

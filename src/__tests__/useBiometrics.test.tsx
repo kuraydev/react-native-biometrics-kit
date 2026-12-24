@@ -12,6 +12,8 @@ const makeKit = (overrides: Partial<BiometricsKit> = {}) => {
   const kit: jest.Mocked<BiometricsKit> = {
     getAvailability: jest.fn(async () => availability),
     authenticate: jest.fn(async (): Promise<AuthResult> => ({ success: true })),
+    isDeviceCredentialAvailable: jest.fn(async () => true),
+    authenticateWithDeviceCredential: jest.fn(async (): Promise<AuthResult> => ({ success: true })),
     cancel: jest.fn(),
     createEnrollmentKey: jest.fn(async (): Promise<AuthResult> => ({ success: true })),
     isEnrollmentKeyValid: jest.fn(async () => true),
@@ -167,5 +169,34 @@ describe("useBiometrics", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     result.current.cancel();
     expect(kit.cancel).toHaveBeenCalled();
+  });
+
+  it("tracks the device credential prompt and refreshes after it succeeds", async () => {
+    let finish: (value: AuthResult) => void = () => undefined;
+    const { kit, setAvailability } = makeKit({
+      authenticateWithDeviceCredential: jest.fn(
+        () =>
+          new Promise<AuthResult>((resolve) => {
+            finish = resolve;
+          }),
+      ),
+    });
+    setAvailability({ available: false, biometryType: "faceID", reason: "lockout" });
+    const { result } = await renderHook(() => useBiometrics({ kit }));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    let pendingResult: Promise<AuthResult> | undefined;
+    await act(async () => {
+      pendingResult = result.current.authenticateWithDeviceCredential(prompt);
+    });
+    expect(result.current.pending).toBe("authenticateWithDeviceCredential");
+    setAvailability({ available: true, biometryType: "faceID" });
+    await act(async () => {
+      finish({ success: true });
+      await pendingResult;
+    });
+    expect(kit.authenticateWithDeviceCredential).toHaveBeenCalledWith(prompt);
+    expect(result.current.busy).toBe(false);
+    await waitFor(() => expect(result.current.availability?.available).toBe(true));
+    await expect(result.current.isDeviceCredentialAvailable()).resolves.toBe(true);
   });
 });

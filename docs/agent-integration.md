@@ -69,14 +69,14 @@ import { useBiometrics } from "react-native-biometrics-kit";
 const { availability, loading, busy, authenticate } = useBiometrics();
 ```
 
-Exports of the package: `getAvailability`, `authenticate`, `cancel`, `createEnrollmentKey`, `isEnrollmentKeyValid`, `deleteEnrollmentKey`, `useBiometrics`, `createBiometricsKit`, and the types `Availability`, `AvailabilityReason`, `AuthResult`, `AuthFailureReason`, `AuthenticateOptions`, `PromptOptions`, `BiometricStrength`, `BiometryType`.
+Exports of the package: `getAvailability`, `authenticate`, `isDeviceCredentialAvailable`, `authenticateWithDeviceCredential`, `cancel`, `createEnrollmentKey`, `isEnrollmentKeyValid`, `deleteEnrollmentKey`, `useBiometrics`, `createBiometricsKit`, and the types `Availability`, `AvailabilityReason`, `AuthResult`, `AuthFailureReason`, `AuthenticateOptions`, `PromptOptions`, `BiometricStrength`, `BiometryType`.
 
 ## 4. Decision rules
 
 1. **Nothing rejects.** Every call resolves. Do not wrap calls in `try/catch` for flow control and do not add `.catch` to handle failures. Branch on the result.
 2. **Branch on `result.reason`**, never on `result.message`. `message` is a platform diagnostic; do not show it to users. The reasons are `cancelled`, `fallback`, `failed`, `lockout`, `unavailable`, `unsupported`, `timeout`, `busy`, `error`.
 3. **Always keep an app-owned fallback path.** Biometrics can be unavailable, locked out, cancelled or unsupported at any time. Every `authenticate` call site needs a way forward that does not need biometrics (a password, a PIN, a parental gate, whatever the app already has). `fallback` means the user tapped `fallbackLabel`: show that path.
-4. **Defaults are strong biometrics with no device credential.** Pass `allowDeviceCredential: true` only when the developer wants the passcode / PIN offered. Pass `strength: "weak"` only when the developer accepts Class 2 biometrics (Android only; iOS ignores it).
+4. **Defaults are strong biometrics with no device credential.** Pass `allowDeviceCredential: true` only when the developer wants the passcode / PIN offered. That option starts with biometrics; to ask for the passcode / PIN / pattern alone, for example after a cancelled biometric prompt, call `authenticateWithDeviceCredential({ title })`, after checking `isDeviceCredentialAvailable()`. On Android 7-10 the system screen it opens may still offer an enrolled biometric. The iOS Simulator does not support the call and resolves `error`; it needs a physical iPhone. Pass `strength: "weak"` only when the developer accepts Class 2 biometrics (Android only; iOS ignores it).
 5. **`unsupported`** appears on Android 9 and 10 when `strength` is `"strong"` and `allowDeviceCredential` is `true`: the OS cannot show that combination. Treat it as a configuration problem: either drop `allowDeviceCredential`, or use `strength: "weak"` with it, or go to the app's fallback.
 6. **One prompt at a time.** A second call while a prompt is open resolves `busy`. Disable the trigger while a call is in flight (`busy` from the hook) instead of retrying on `busy`.
 7. **`lockout`** is temporary or permanent: do not retry in a loop. Send the user to the app's fallback. **`failed`** (iOS only) means the biometric did not match and the prompt gave up; it is a normal user outcome, not an error to report. Let the user try again or use the fallback.

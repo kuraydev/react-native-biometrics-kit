@@ -278,6 +278,54 @@ RCT_EXPORT_MODULE()
   }
 }
 
+- (void)isDeviceCredentialAvailable:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  @try {
+    resolve(@([[LAContext new] canEvaluatePolicy:LAPolicyDeviceOwnerAuthentication error:nil]));
+  } @catch (NSException *exception) {
+    resolve(@NO);
+  }
+}
+
+- (void)authenticateWithDeviceCredential:(NSString *)title
+                                subtitle:(NSString *)subtitle
+                             cancelLabel:(NSString *)cancelLabel
+                                 resolve:(RCTPromiseResolveBlock)resolve
+                                  reject:(RCTPromiseRejectBlock)reject
+{
+  @try {
+    LAContext *context = BKMakeContext(cancelLabel, @"", YES);
+    NSError *error = nil;
+    if (![context canEvaluatePolicy:LAPolicyDeviceOwnerAuthentication error:&error]) {
+      resolve(BKFailureFromError(error));
+      return;
+    }
+    id accessControl = CFBridgingRelease(SecAccessControlCreateWithFlags(
+        kCFAllocatorDefault,
+        kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly,
+        kSecAccessControlDevicePasscode,
+        NULL));
+    if (accessControl == nil) {
+      resolve(BKFailure(@"error", @"Could not create the passcode access control"));
+      return;
+    }
+    if (![self beginPrompt:context keyName:nil]) {
+      resolve(BKFailure(@"busy", @"Another biometric prompt is already in progress"));
+      return;
+    }
+    __weak BiometricsKit *weakSelf = self;
+    [context evaluateAccessControl:(__bridge SecAccessControlRef)accessControl
+                         operation:LAAccessControlOperationUseItem
+                   localizedReason:BKLocalizedReason(title, subtitle)
+                             reply:^(BOOL success, NSError *_Nullable evaluateError) {
+                               [weakSelf endPrompt:context];
+                               resolve(success ? BKSuccess() : BKFailureFromError(evaluateError));
+                             }];
+  } @catch (NSException *exception) {
+    resolve(BKFailure(@"error", exception.reason));
+  }
+}
+
 - (void)cancelActivePrompt
 {
   LAContext *context = nil;

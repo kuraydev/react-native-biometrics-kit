@@ -5,6 +5,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import android.app.Activity;
+
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 
@@ -52,6 +54,33 @@ public class AuthRulesTest {
     assertEquals(STRONG | CREDENTIAL, AuthRules.authenticators(27, false, true));
     assertEquals(STRONG | CREDENTIAL, AuthRules.authenticators(30, false, true));
     assertEquals(STRONG | CREDENTIAL, AuthRules.authenticators(35, false, true));
+  }
+
+  @Test
+  public void deviceCredentialAloneUsesKeyguardBelowApi30() {
+    for (int sdk = 24; sdk <= 29; sdk++) {
+      assertTrue(AuthRules.usesKeyguardForCredential(sdk));
+    }
+    for (int sdk = 30; sdk <= 36; sdk++) {
+      assertFalse(AuthRules.usesKeyguardForCredential(sdk));
+    }
+  }
+
+  @Test
+  public void keyguardResultMapsToReasons() {
+    assertNull(AuthRules.reasonForCredentialResult(Activity.RESULT_OK));
+    assertEquals("cancelled", AuthRules.reasonForCredentialResult(Activity.RESULT_CANCELED));
+    assertEquals("cancelled", AuthRules.reasonForCredentialResult(Activity.RESULT_FIRST_USER));
+  }
+
+  @Test
+  public void keyguardRequestCodesChangePerPromptAndStayIn16Bits() {
+    assertTrue(AuthRules.credentialRequestCode(0) != AuthRules.credentialRequestCode(1));
+    for (int sequence : new int[] {0, 1, 255, 256, Integer.MAX_VALUE, Integer.MIN_VALUE, -1}) {
+      int code = AuthRules.credentialRequestCode(sequence);
+      assertTrue(code >= AuthRules.CREDENTIAL_REQUEST_BASE);
+      assertTrue(code <= 0xFFFF);
+    }
   }
 
   @Test

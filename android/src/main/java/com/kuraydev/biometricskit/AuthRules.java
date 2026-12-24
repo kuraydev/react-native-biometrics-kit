@@ -1,5 +1,7 @@
 package com.kuraydev.biometricskit;
 
+import android.app.Activity;
+
 import androidx.annotation.Nullable;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
@@ -12,6 +14,9 @@ final class AuthRules {
   static final String DEFAULT_NEGATIVE_LABEL = "Cancel";
   static final String PREF_ENABLED = "enabled";
   static final String PREF_ALIAS = "keyAlias";
+
+  static final int CREDENTIAL_REQUEST_BASE = 0xB100;
+  static final int CREDENTIAL_REQUEST_COUNT = 0x100;
 
   private static final Pattern KEY_NAME = Pattern.compile("^[A-Za-z0-9._-]{1,128}$");
 
@@ -36,6 +41,19 @@ final class AuthRules {
       return UNSUPPORTED;
     }
     return biometric | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
+  }
+
+  static boolean usesKeyguardForCredential(int sdk) {
+    return sdk < 30;
+  }
+
+  static int credentialRequestCode(int sequence) {
+    return CREDENTIAL_REQUEST_BASE + Math.floorMod(sequence, CREDENTIAL_REQUEST_COUNT);
+  }
+
+  @Nullable
+  static String reasonForCredentialResult(int resultCode) {
+    return resultCode == Activity.RESULT_OK ? null : "cancelled";
   }
 
   static boolean usesNegativeButton(boolean allowDeviceCredential) {

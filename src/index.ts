@@ -4,6 +4,10 @@ import type { AuthenticateOptions, AuthResult, Availability, PromptOptions } fro
 export const getAvailability = (): Promise<Availability> => defaultKit.getAvailability();
 export const authenticate = (options: AuthenticateOptions): Promise<AuthResult> =>
   defaultKit.authenticate(options);
+export const isDeviceCredentialAvailable = (): Promise<boolean> =>
+  defaultKit.isDeviceCredentialAvailable();
+export const authenticateWithDeviceCredential = (options: PromptOptions): Promise<AuthResult> =>
+  defaultKit.authenticateWithDeviceCredential(options);
 export const cancel = (): void => defaultKit.cancel();
 export const createEnrollmentKey = (name: string, options: PromptOptions): Promise<AuthResult> =>
   defaultKit.createEnrollmentKey(name, options);
@@ -37,6 +41,8 @@ export type {
 const BiometricsKitModule = {
   getAvailability,
   authenticate,
+  isDeviceCredentialAvailable,
+  authenticateWithDeviceCredential,
   cancel,
   createEnrollmentKey,
   isEnrollmentKeyValid,

@@ -5,7 +5,11 @@ import type { BiometricsKit } from "./BiometricsKit";
 import { defaultKit } from "./defaultKit";
 import type { AuthenticateOptions, AuthResult, Availability, PromptOptions } from "./types";
 
-export type BiometricsAction = "authenticate" | "createEnrollmentKey" | "deleteEnrollmentKey";
+export type BiometricsAction =
+  | "authenticate"
+  | "authenticateWithDeviceCredential"
+  | "createEnrollmentKey"
+  | "deleteEnrollmentKey";
 
 export type UseBiometricsOptions = {
   refreshOnForeground?: boolean;
@@ -19,6 +23,8 @@ export type UseBiometrics = {
   busy: boolean;
   refresh: () => Promise<void>;
   authenticate: (options: AuthenticateOptions) => Promise<AuthResult>;
+  isDeviceCredentialAvailable: () => Promise<boolean>;
+  authenticateWithDeviceCredential: (options: PromptOptions) => Promise<AuthResult>;
   createEnrollmentKey: (name: string, options: PromptOptions) => Promise<AuthResult>;
   isEnrollmentKeyValid: (name: string) => Promise<boolean>;
   deleteEnrollmentKey: (name: string) => Promise<void>;
@@ -88,6 +94,16 @@ export const useBiometrics = (options: UseBiometricsOptions = {}): UseBiometrics
     [kit, refresh, track],
   );
 
+  const authenticateWithDeviceCredential = useCallback(
+    (prompt: PromptOptions) =>
+      track("authenticateWithDeviceCredential", async () => {
+        const result = await kit.authenticateWithDeviceCredential(prompt);
+        if (result.success) refresh();
+        return result;
+      }),
+    [kit, refresh, track],
+  );
+
   const createEnrollmentKey = useCallback(
     (name: string, prompt: PromptOptions) =>
       track("createEnrollmentKey", () => kit.createEnrollmentKey(name, prompt)),
@@ -106,6 +122,8 @@ export const useBiometrics = (options: UseBiometricsOptions = {}): UseBiometrics
     busy: pending !== null,
     refresh,
     authenticate,
+    isDeviceCredentialAvailable: kit.isDeviceCredentialAvailable,
+    authenticateWithDeviceCredential,
     createEnrollmentKey,
     isEnrollmentKeyValid: kit.isEnrollmentKeyValid,
     deleteEnrollmentKey,

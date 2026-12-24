@@ -23,6 +23,12 @@ export interface Spec extends TurboModule {
     strength: string,
     allowDeviceCredential: boolean,
   ): Promise<NativeAuthResult>;
+  isDeviceCredentialAvailable(): Promise<boolean>;
+  authenticateWithDeviceCredential(
+    title: string,
+    subtitle: string,
+    cancelLabel: string,
+  ): Promise<NativeAuthResult>;
   cancel(): void;
   createEnrollmentKey(
     name: string,

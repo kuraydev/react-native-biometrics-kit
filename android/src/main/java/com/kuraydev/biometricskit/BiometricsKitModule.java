@@ -1,7 +1,9 @@
 package com.kuraydev.biometricskit;
 
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -16,7 +18,9 @@ import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentActivity;
 import androidx.lifecycle.Lifecycle;
 
+import com.facebook.react.bridge.ActivityEventListener;
 import com.facebook.react.bridge.Arguments;
+import com.facebook.react.bridge.BaseActivityEventListener;
 import com.facebook.react.bridge.LifecycleEventListener;
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
@@ -53,6 +57,8 @@ public class BiometricsKitModule extends NativeBiometricsKitSpec implements Life
     boolean negativeIsFallback;
     @Nullable String newAlias;
     @Nullable BiometricPrompt prompt;
+    @Nullable Activity credentialActivity;
+    int credentialRequestCode;
 
     Session(Promise promise, @Nullable String keyName, long token) {
       this.promise = promise;
@@ -82,10 +88,24 @@ public class BiometricsKitModule extends NativeBiometricsKitSpec implements Life
   private final Object lock = new Object();
   private final KeyGuard guard = new KeyGuard();
   @Nullable private Session session;
+  private int credentialSequence;
+
+  private final ActivityEventListener credentialListener = new BaseActivityEventListener() {
+    @Override
+    public void onActivityResult(Activity activity, int requestCode, int resultCode, @Nullable Intent data) {
+      Session current = currentSession();
+      if (current == null || current.credentialActivity == null || current.credentialRequestCode != requestCode) {
+        return;
+      }
+      String reason = AuthRules.reasonForCredentialResult(resultCode);
+      finish(current, reason == null ? success() : failure(reason, "The device credential was not confirmed"));
+    }
+  };
 
   public BiometricsKitModule(ReactApplicationContext reactContext) {
     super(reactContext);
     reactContext.addLifecycleEventListener(this);
+    reactContext.addActivityEventListener(credentialListener);
   }
 
   private static WritableMap success() {
@@ -231,6 +251,13 @@ public class BiometricsKitModule extends NativeBiometricsKitSpec implements Life
         } catch (Exception ignored) {
         }
       }
+      Activity credentialActivity = current.credentialActivity;
+      if (credentialActivity != null) {
+        try {
+          credentialActivity.finishActivity(current.credentialRequestCode);
+        } catch (Exception ignored) {
+        }
+      }
       finish(current, failure("cancelled", message));
     });
   }
@@ -310,6 +337,51 @@ public class BiometricsKitModule extends NativeBiometricsKitSpec implements Life
         return;
       }
       showPrompt(current, null, new Labels(title, subtitle, cancelLabel, fallbackLabel), authenticators, allowDeviceCredential);
+    } catch (Exception error) {
+      finish(current, failure("error", describe(error)));
+    }
+  }
+
+  @Nullable
+  private KeyguardManager keyguard() {
+    return (KeyguardManager) getReactApplicationContext().getSystemService(Context.KEYGUARD_SERVICE);
+  }
+
+  private boolean deviceSecure() {
+    KeyguardManager keyguard = keyguard();
+    return keyguard != null && keyguard.isDeviceSecure();
+  }
+
+  @Override
+  public void isDeviceCredentialAvailable(Promise promise) {
+    boolean available;
+    try {
+      available = deviceSecure();
+    } catch (Exception error) {
+      available = false;
+    }
+    promise.resolve(available);
+  }
+
+  @Override
+  public void authenticateWithDeviceCredential(
+      String title, String subtitle, String cancelLabel, Promise promise) {
+    Session current = begin(promise, null);
+    if (current == null) {
+      promise.resolve(failure("busy", "Another biometric prompt is already in progress"));
+      return;
+    }
+    try {
+      if (!deviceSecure()) {
+        finish(current, failure("unavailable", "No device credential is set"));
+        return;
+      }
+      Labels labels = new Labels(title, subtitle, cancelLabel, "");
+      if (AuthRules.usesKeyguardForCredential(Build.VERSION.SDK_INT)) {
+        showKeyguard(current, labels);
+      } else {
+        showPrompt(current, null, labels, BiometricManager.Authenticators.DEVICE_CREDENTIAL, true);
+      }
     } catch (Exception error) {
       finish(current, failure("error", describe(error)));
     }
@@ -413,6 +485,57 @@ public class BiometricsKitModule extends NativeBiometricsKitSpec implements Life
     promise.resolve(null);
   }
 
+  @Nullable
+  private FragmentActivity foregroundActivity(Session current) {
+    Activity activity = getCurrentActivity();
+    if (activity == null) {
+      finish(current, failure("error", "No current activity"));
+      return null;
+    }
+    if (!(activity instanceof FragmentActivity)) {
+      finish(current, failure("error", "The current activity is not a FragmentActivity"));
+      return null;
+    }
+    FragmentActivity fragmentActivity = (FragmentActivity) activity;
+    if (fragmentActivity.isFinishing()
+        || fragmentActivity.isDestroyed()
+        || fragmentActivity.getSupportFragmentManager().isStateSaved()
+        || !fragmentActivity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
+      finish(current, failure("cancelled", "The app is not in the foreground"));
+      return null;
+    }
+    return fragmentActivity;
+  }
+
+  @SuppressWarnings("deprecation")
+  private void showKeyguard(Session current, Labels labels) {
+    UiThreadUtil.runOnUiThread(() -> {
+      if (current.settled.get()) {
+        return;
+      }
+      try {
+        FragmentActivity activity = foregroundActivity(current);
+        if (activity == null) {
+          return;
+        }
+        KeyguardManager keyguard = keyguard();
+        Intent intent = keyguard == null
+            ? null
+            : keyguard.createConfirmDeviceCredentialIntent(
+                labels.title, labels.subtitle.isEmpty() ? null : labels.subtitle);
+        if (intent == null) {
+          finish(current, failure("unavailable", "No device credential is set"));
+          return;
+        }
+        current.credentialRequestCode = AuthRules.credentialRequestCode(credentialSequence++);
+        current.credentialActivity = activity;
+        activity.startActivityForResult(intent, current.credentialRequestCode);
+      } catch (Exception error) {
+        finish(current, failure("error", describe(error)));
+      }
+    });
+  }
+
   private void showPrompt(
       Session current,
       @Nullable Cipher cipher,
@@ -427,21 +550,8 @@ public class BiometricsKitModule extends NativeBiometricsKitSpec implements Life
         return;
       }
       try {
-        Activity activity = getCurrentActivity();
-        if (activity == null) {
-          finish(current, failure("error", "No current activity"));
-          return;
-        }
-        if (!(activity instanceof FragmentActivity)) {
-          finish(current, failure("error", "The current activity is not a FragmentActivity"));
-          return;
-        }
-        FragmentActivity fragmentActivity = (FragmentActivity) activity;
-        if (fragmentActivity.isFinishing()
-            || fragmentActivity.isDestroyed()
-            || fragmentActivity.getSupportFragmentManager().isStateSaved()
-            || !fragmentActivity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) {
-          finish(current, failure("cancelled", "The app is not in the foreground"));
+        FragmentActivity fragmentActivity = foregroundActivity(current);
+        if (fragmentActivity == null) {
           return;
         }
         BiometricPrompt.PromptInfo.Builder info = new BiometricPrompt.PromptInfo.Builder()
@@ -546,6 +656,7 @@ public class BiometricsKitModule extends NativeBiometricsKitSpec implements Life
   @Override
   public void invalidate() {
     getReactApplicationContext().removeLifecycleEventListener(this);
+    getReactApplicationContext().removeActivityEventListener(credentialListener);
     cancelSession(currentSession(), "The module was invalidated");
     super.invalidate();
   }

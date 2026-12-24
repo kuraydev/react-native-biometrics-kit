@@ -21,6 +21,7 @@
 ## 🌟 Highlights
 
 - 🧬 **Strong biometrics by default**: weak biometrics (Android) and the device passcode / PIN are opt-in per call
+- 🔢 **Passcode on its own**: ask for only the device passcode / PIN / pattern, for example after a cancelled biometric prompt
 - 🔎 **Availability**: is a biometric there, which kind, and if not, why
 - 🛟 **Never throws, never rejects**: every call resolves a typed result. A prompt that never answers resolves `timeout` and is dismissed
 - 🔑 **Enrollment-bound keys**: create a key under a name you choose (needs one successful scan), check that it is still valid, delete it. Adding a face or fingerprint in Settings invalidates it
@@ -135,7 +136,7 @@ const Screen = () => {
 };
 ```
 
-`useBiometrics({ refreshOnForeground, kit })` refreshes availability when the app returns to the foreground (default `true`) and after a `lockout` or `unavailable` result. `pending` names the running action (`authenticate`, `createEnrollmentKey`, `deleteEnrollmentKey`) and `busy` is `pending !== null`. It also returns `refresh`, `isEnrollmentKeyValid` and `cancel`.
+`useBiometrics({ refreshOnForeground, kit })` refreshes availability when the app returns to the foreground (default `true`) and after a `lockout` or `unavailable` result. `pending` names the running action (`authenticate`, `authenticateWithDeviceCredential`, `createEnrollmentKey`, `deleteEnrollmentKey`) and `busy` is `pending !== null`. It also returns `refresh`, `isDeviceCredentialAvailable`, `isEnrollmentKeyValid` and `cancel`.
 
 ## 📖 API
 
@@ -144,6 +145,8 @@ Everything is exported from `react-native-biometrics-kit`, as named exports and 
 ```ts
 getAvailability(): Promise<Availability>;
 authenticate(options: AuthenticateOptions): Promise<AuthResult>;
+isDeviceCredentialAvailable(): Promise<boolean>;
+authenticateWithDeviceCredential(options: PromptOptions): Promise<AuthResult>;
 cancel(): void;
 createEnrollmentKey(name: string, options: PromptOptions): Promise<AuthResult>;
 isEnrollmentKeyValid(name: string): Promise<boolean>;
@@ -151,7 +154,7 @@ deleteEnrollmentKey(name: string): Promise<void>;
 createBiometricsKit(native, config): BiometricsKit;
 ```
 
-None of the promises reject. `isEnrollmentKeyValid` and `deleteEnrollmentKey` also resolve (`false` / nothing) when the module is missing, the name is invalid or the query times out.
+None of the promises reject. `isDeviceCredentialAvailable`, `isEnrollmentKeyValid` and `deleteEnrollmentKey` also resolve (`false` / nothing) when the module is missing, the name is invalid or the query times out.
 
 ### `Availability`
 
@@ -197,6 +200,33 @@ Android authenticator rules:
 | `weak` | `true` | yes | yes | yes |
 | `strong` | `true` | yes | `unsupported` | yes |
 
+### `authenticateWithDeviceCredential(options)`
+
+Asks for the device passcode / PIN / pattern straight away. Use it as the second step after a biometric prompt was cancelled or failed; `allowDeviceCredential: true` would start with biometrics again.
+
+```ts
+const result = await authenticate({ title: "Unlock", cancelLabel: "Use passcode" });
+if (result.success) return unlock();
+if (await isDeviceCredentialAvailable()) {
+  const second = await authenticateWithDeviceCredential({ title: "Unlock" });
+  if (second.success) unlock();
+}
+```
+
+A system cancel also resolves `cancelled`. To act only on a tap, set `fallbackLabel` and check for `fallback`; iOS shows that button only after a failed scan.
+
+- Takes `PromptOptions`: `title`, `subtitle`, `cancelLabel` and `timeoutMs`. `fallbackLabel` has no effect, and Android ignores `cancelLabel` because the system draws that screen.
+- It shares the single prompt slot, the timeout and `cancel()` with `authenticate`. No passcode set resolves `unavailable`.
+- `isDeviceCredentialAvailable()` shows no prompt. It is `true` when a passcode / PIN / pattern is set.
+
+| Platform | What is shown |
+| --- | --- |
+| iOS | `evaluateAccessControl` with a `devicePasscode` access control |
+| Android 11+ | `BiometricPrompt` with `DEVICE_CREDENTIAL` only |
+| Android 7-10 | The system confirm-credential screen (`createConfirmDeviceCredentialIntent`). The OS may offer an enrolled biometric on it; there is no public API to turn that off |
+
+The iOS Simulator does not support this call: it resolves `error` there, although `isDeviceCredentialAvailable()` is `true`. Test it on an iPhone. It has not been run on a physical iPhone or on Android yet.
+
 ### `AuthResult`
 
 ```ts
@@ -213,7 +243,7 @@ type AuthResult =
 | `fallback` | The user tapped `fallbackLabel` |
 | `failed` | iOS: the face or finger did not match and the prompt gave up (`LAErrorAuthenticationFailed`). Android never resolves it: its prompt stays open after a mismatch and ends in `lockout` |
 | `lockout` | Too many failed attempts (temporary or permanent) |
-| `unavailable` | No hardware, nothing enrolled, or the native module is not linked |
+| `unavailable` | No hardware, nothing enrolled, no passcode set (`authenticateWithDeviceCredential`), or the native module is not linked |
 | `unsupported` | Android 9 and 10 cannot show strong biometrics together with the device credential |
 | `timeout` | The prompt was not answered within `timeoutMs`; it was dismissed |
 | `busy` | Another prompt is already open |
@@ -256,7 +286,7 @@ Any other name keeps the two libraries independent.
 
 ### `createBiometricsKit(native, config)`
 
-Builds an independent instance, mainly for tests and for injecting into `useBiometrics({ kit })`. `config.queryTimeoutMs` (default `5000`) bounds `getAvailability`, `isEnrollmentKeyValid` and `deleteEnrollmentKey`.
+Builds an independent instance, mainly for tests and for injecting into `useBiometrics({ kit })`. `config.queryTimeoutMs` (default `5000`) bounds `getAvailability`, `isDeviceCredentialAvailable`, `isEnrollmentKeyValid` and `deleteEnrollmentKey`.
 
 ## 🎛️ Example app
 

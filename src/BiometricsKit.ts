@@ -57,11 +57,18 @@ export type BiometricsKitConfig = {
 export type BiometricsKit = {
   getAvailability(): Promise<Availability>;
   authenticate(options: AuthenticateOptions): Promise<AuthResult>;
+  isDeviceCredentialAvailable(): Promise<boolean>;
+  authenticateWithDeviceCredential(options: PromptOptions): Promise<AuthResult>;
   cancel(): void;
   createEnrollmentKey(name: string, options: PromptOptions): Promise<AuthResult>;
   isEnrollmentKeyValid(name: string): Promise<boolean>;
   deleteEnrollmentKey(name: string): Promise<void>;
 };
+
+const promptOnly = (options: PromptOptions): AuthenticateOptions =>
+  options !== null && typeof options === "object"
+    ? { ...options, strength: undefined, allowDeviceCredential: undefined }
+    : options;
 
 const isOneOf = <T extends string>(list: readonly T[], value: unknown): value is T =>
   typeof value === "string" && (list as readonly string[]).includes(value);
@@ -191,6 +198,16 @@ export const createBiometricsKit = (
     }
   };
 
+  const isDeviceCredentialAvailable = async (): Promise<boolean> => {
+    if (!native) return false;
+    try {
+      const raw = await withTimeout(() => native.isDeviceCredentialAvailable(), queryTimeoutMs);
+      return raw === true;
+    } catch {
+      return false;
+    }
+  };
+
   const isEnrollmentKeyValid = async (name: string): Promise<boolean> => {
     if (!native || !isValidKeyName(name)) return false;
     try {
@@ -254,6 +271,17 @@ export const createBiometricsKit = (
       ),
     );
 
+  const authenticateWithDeviceCredential = (options: PromptOptions): Promise<AuthResult> => {
+    const prompt = promptOnly(options);
+    return runPrompt(prompt, (module) =>
+      module.authenticateWithDeviceCredential(
+        prompt.title,
+        prompt.subtitle ?? "",
+        prompt.cancelLabel ?? "",
+      ),
+    );
+  };
+
   const createEnrollmentKey = async (name: string, options: PromptOptions): Promise<AuthResult> => {
     if (!native) return failure("unavailable", "Native module BiometricsKit is not linked");
     if (!isValidKeyName(name)) {
@@ -262,10 +290,7 @@ export const createBiometricsKit = (
         "Key name must be 1-128 characters of A-Z, a-z, 0-9, '.', '_' or '-'",
       );
     }
-    const prompt: AuthenticateOptions =
-      options !== null && typeof options === "object"
-        ? { ...options, strength: undefined, allowDeviceCredential: undefined }
-        : options;
+    const prompt = promptOnly(options);
     return runPrompt(
       prompt,
       (module) =>
@@ -285,6 +310,8 @@ export const createBiometricsKit = (
   return {
     getAvailability,
     authenticate,
+    isDeviceCredentialAvailable,
+    authenticateWithDeviceCredential,
     cancel,
     createEnrollmentKey,
     isEnrollmentKeyValid,

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - `authenticateWithDeviceCredential(options)`: asks for the device passcode / PIN / pattern only, without a biometric step first. Same reasons, timeout, `busy` and `cancel()` behaviour as `authenticate`; no passcode set resolves `unavailable`. iOS evaluates a passcode-only access control; Android 11+ uses `BiometricPrompt`, Android 7-10 the system confirm-credential screen, which may itself offer an enrolled biometric. The iOS Simulator does not support it and resolves `error`.
 - `isDeviceCredentialAvailable()`: whether a passcode / PIN / pattern is set.
